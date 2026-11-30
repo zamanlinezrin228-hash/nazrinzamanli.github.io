@@ -19,6 +19,9 @@ Tələblər:
     pip install audioop-lts      # yalnız Python 3.13 və yuxarı üçün (pydub ona ehtiyac duyur)
     ffmpeg sistemdə quraşdırılmalıdır (https://ffmpeg.org)
 
+Fon musiqisi: qovluqda music.mp3 varsa əlavə olunur. Yoxdursa, `python make_music.py`
+ilə orijinal sakit fon musiqisi yarada və ya öz music.mp3 faylınızı qoya bilərsiniz.
+
 Səsləndirilmiş hissələr .tts_cache/ qovluğunda saxlanır. script.txt-də bir
 cümləni dəyişib yenidən işlətsəniz, yalnız dəyişən hissə yenidən yaradılır.
 """
@@ -573,7 +576,7 @@ def main() -> None:
             mix = voice_track.overlay(bed)
             music_used = True
     else:
-        print(f"\nFon musiqisi: {'söndürülüb (--no-music)' if args.no_music else 'music.mp3 yoxdur'} — yalnız səs və sükut.")
+        print(f"\nFon musiqisi: {'söndürülüb (--no-music)' if args.no_music else 'music.mp3 yoxdur (yaratmaq üçün: python make_music.py)'} — yalnız səs və sükut.")
 
     # ---- 7. Normalizasiya və MP3 ---------------------------------------------
     print(f"\nNormalizasiya ({TARGET_LUFS:g} LUFS, limiter {LIMIT_DBFS:g} dBFS) və MP3 yazılır...")
