@@ -74,10 +74,12 @@ LIMIT_DBFS = -1.5             # pik limiteri (kəsik/xışıltı olmasın deyə)
 WORK_LUFS = -23.0             # aralıq iş səviyyəsi (16-bit emalda ehtiyat payı saxlayır)
 MAX_SEGMENT_GAIN_DB = 6.0     # hissələr arası bərabərləşdirmədə maksimum düzəliş
 
-MUSIC_BELOW_SPEECH_DB = 22.0  # fon musiqisi nitqdən bu qədər dB aşağı
+MUSIC_BELOW_SPEECH_DB = 16.0  # fon musiqisi nitqdən bu qədər dB aşağı (22 = çox zəif, telefonda eşidilmir)
 MUSIC_FADE_IN_MS = 3000
 MUSIC_FADE_OUT_MS = 8000
 MUSIC_LOOP_CROSSFADE_MS = 1500
+MUSIC_INTRO_MS = 4000         # musiqi varsa: səs başlamazdan əvvəl yalnız musiqi (LEAD_IN_MS əvəzinə)
+MUSIC_OUTRO_MS = 4000         # musiqi varsa: sonda əlavə musiqi, fade-out son sözdən sonra bitsin
 
 SAMPLE_RATE = 44100
 CHANNELS = 2
@@ -420,14 +422,37 @@ def build_music_bed(music_path: Path, total_ms: int, speech_lufs: float):
     return bed
 
 
-def encode_mp3(seg, out_path: Path, gain_db: float) -> None:
+def master_filter(gain_db: float) -> str:
+    """Yekun gücləndirmə + pik limiteri (float-da işləyir, 16-bit kəsilməsi olmur)."""
     limit = 10 ** (LIMIT_DBFS / 20)
     help_txt = subprocess.run(["ffmpeg", "-hide_banner", "-h", "filter=alimiter"],
                               capture_output=True, text=True).stdout
     latency = ":latency=1" if "latency" in help_txt else ""
-    af = f"volume={gain_db:.2f}dB:precision=float,alimiter=limit={limit:.4f}:level=0:attack=5:release=80{latency}"
+    return f"volume={gain_db:.2f}dB:precision=float,alimiter=limit={limit:.4f}:level=0:attack=5:release=80{latency}"
+
+
+def calibrate_gain(voice_seg, start_lufs: float) -> tuple[float, float]:
+    """Yalnız nitqi limiterdən keçirib ölçür və nitq dəqiq TARGET_LUFS olana qədər gücləndirməni düzəldir.
+    Belə ki, fondakı musiqi nitqin səviyyəsinə təsir etmir."""
+    gain = TARGET_LUFS - start_lufs
+    lufs = start_lufs
+    for _ in range(4):
+        r = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-nostats", "-f", "s16le", "-ar", str(voice_seg.frame_rate),
+             "-ac", str(voice_seg.channels), "-i", "-", "-af", master_filter(gain) + ",ebur128=peak=none",
+             "-f", "null", "-"],
+            input=voice_seg.raw_data, capture_output=True,
+        )
+        lufs = parse_ebur128(r.stderr.decode(errors="replace"))[0]
+        if abs(lufs - TARGET_LUFS) <= 0.1:
+            break
+        gain += TARGET_LUFS - lufs
+    return gain, lufs
+
+
+def encode_mp3(seg, out_path: Path, gain_db: float) -> None:
     cmd = ["ffmpeg", "-y", "-v", "error", "-f", "s16le", "-ar", str(seg.frame_rate), "-ac", str(seg.channels),
-           "-i", "-", "-af", af, "-ar", str(SAMPLE_RATE), "-ac", str(CHANNELS),
+           "-i", "-", "-af", master_filter(gain_db), "-ar", str(SAMPLE_RATE), "-ac", str(CHANNELS),
            "-c:a", "libmp3lame", "-b:a", BITRATE, "-id3v2_version", "3"]
     if TITLE:
         cmd += ["-metadata", f"title={TITLE}"]
@@ -547,7 +572,8 @@ def main() -> None:
     print(f"  Hissələrin səviyyəsi: {min(valid):.1f}…{max(valid):.1f} LUFS (median {ref:.1f}) → hamısı {WORK_LUFS:g} LUFS-ə")
 
     # ---- 5. Birləşdirmə -----------------------------------------------------
-    parts = [silence(LEAD_IN_MS / 1000)]
+    use_music = bool(not args.no_music and args.music and args.music.exists())
+    parts = [silence((MUSIC_INTRO_MS if use_music else LEAD_IN_MS) / 1000)]
     speech_ms = 0.0
     si = 0
     for it in items:
@@ -562,6 +588,8 @@ def main() -> None:
             parts.append(seg)
             if k < len(it.fragments) - 1:
                 parts.append(silence(ELLIPSIS_PAUSE_MS / 1000))
+    if use_music:
+        parts.append(silence(MUSIC_OUTRO_MS / 1000))
     voice_track = parts[0]._spawn(b"".join(p.raw_data for p in parts))
     total_ms = len(voice_track)
     speech_lufs, _ = measure(voice_track)
@@ -569,7 +597,7 @@ def main() -> None:
     # ---- 6. Fon musiqisi (opsional) -----------------------------------------
     mix = voice_track
     music_used = False
-    if not args.no_music and args.music and args.music.exists():
+    if use_music:
         print("\nFon musiqisi əlavə olunur...")
         bed = build_music_bed(args.music, total_ms, speech_lufs)
         if bed is not None:
@@ -580,16 +608,9 @@ def main() -> None:
 
     # ---- 7. Normalizasiya və MP3 ---------------------------------------------
     print(f"\nNormalizasiya ({TARGET_LUFS:g} LUFS, limiter {LIMIT_DBFS:g} dBFS) və MP3 yazılır...")
-    mix_lufs = measure(mix)[0] if music_used else speech_lufs
-    gain = TARGET_LUFS - mix_lufs
+    gain, voice_out_lufs = calibrate_gain(voice_track, speech_lufs)
     encode_mp3(mix, out_path, gain)
     out_lufs, out_peak = measure_file(out_path)
-    for _ in range(3):                             # limiter səviyyəni bir az endiribsə, düzəlt
-        if abs(out_lufs - TARGET_LUFS) <= 0.2:
-            break
-        gain += TARGET_LUFS - out_lufs
-        encode_mp3(mix, out_path, gain)
-        out_lufs, out_peak = measure_file(out_path)
 
     info = probe(out_path)
     dur = float(info.get("duration", total_ms / 1000))
@@ -598,7 +619,8 @@ def main() -> None:
     print(f"  Ümumi uzunluq:     {fmt_mmss(dur)} (dəq:san)")
     print(f"  Fasilə işarələri:  {len(pauses)} tapıldı (cəmi {fmt_mmss(sum(p.seconds for p in pauses))} sükut)")
     print(f"  Nitq:              {fmt_mmss(speech_ms / 1000)} | '...' dayanmaları: {n_ellipsis}")
-    print(f"  Səs səviyyəsi:     {out_lufs:.1f} LUFS, true peak {out_peak:.1f} dBFS")
+    print(f"  Səs səviyyəsi:     nitq {voice_out_lufs:.1f} LUFS | bütün fayl {out_lufs:.1f} LUFS, "
+          f"true peak {out_peak:.1f} dBFS")
     print(f"  Format:            {int(info.get('bit_rate', 0)) // 1000} kbps, "
           f"{'stereo' if info.get('channels') == '2' else info.get('channels')}, {info.get('sample_rate')} Hz")
     print(f"  Fon musiqisi:      {'var' if music_used else 'yoxdur'}")

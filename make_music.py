@@ -40,6 +40,7 @@ BELL_EVERY = (14, 24)    # zənglər arası saniyə (min, maks)
 REVERB_SEC = 4.0
 REVERB_WET = 0.4
 BITRATE = "192k"
+TRANSPOSE = 12            # akkordları bu qədər yarımton yuxarı (12 = bir oktava; telefonda eşidilsin deyə)
 
 # Akkordlar (MIDI nömrələri) — Re major ətrafında sakit, həll olunmamış keçidlər
 CHORDS = [
@@ -92,13 +93,16 @@ def make_pad(rng, n: int) -> np.ndarray:
         sig = np.zeros((2, win))
         for j, m in enumerate(chord):
             amp = 1.0 / (1 + 0.35 * j)                 # aşağı səslər bir az güclü
-            for cents, pan in ((-5, 0.2), (0, 0.5), (5, 0.8)):
-                f = midi_hz(m) * 2 ** (cents / 1200)
+            layers = [(m + TRANSPOSE, amp)]
+            if j == 0 and TRANSPOSE:
+                layers.append((m, 0.5 * amp))            # bas notu öz oktavasında da (qulaqlıqda isti səs)
+            for (note, a), (cents, pan) in ((l, v) for l in layers for v in ((-5, 0.2), (0, 0.5), (5, 0.8))):
+                f = midi_hz(note) * 2 ** (cents / 1200)
                 ph = rng.uniform(0, 2 * np.pi)
                 w = 2 * np.pi * f * t + ph
                 tone = np.sin(w) + 0.22 * np.sin(2 * w) + 0.06 * np.sin(3 * w)
                 breath = 1 + 0.2 * np.sin(2 * np.pi * t / rng.uniform(9, 15) + rng.uniform(0, 2 * np.pi))
-                v = amp * tone * breath
+                v = a * tone * breath
                 sig[0] += v * np.cos(pan * np.pi / 2)
                 sig[1] += v * np.sin(pan * np.pi / 2)
         add_circular(out, sig * env, int((k * CHORD_SEC - FADE_SEC / 2) * SR))
@@ -115,7 +119,7 @@ def make_water(rng, n: int) -> np.ndarray:
     foam_env = w ** 3 * swell
     out = np.zeros((2, n))
     for c in range(2):
-        body = shaped_noise(rng, n, 80, 600, 0.5)
+        body = shaped_noise(rng, n, 150, 1200, 0.5)
         foam = shaped_noise(rng, n, 900, 3500, 0.3)
         # sağ/sol kanalda dalğa bir az fərqli zamanda gəlsin
         shift = int(0.35 * SR) * c
