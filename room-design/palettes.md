@@ -135,7 +135,7 @@ Tərsinə variantı da səhifədə görmək olar: ağac şkaf və makiyaj stolu,
 | Qapı | sağ divarda, aşağı küncə yaxın, içəri açılır | çertyoj və sizin dedikləriniz |
 | Qapının eni, hündürlüyü, küncdən məsafəsi, menteşəsi | 80 sm, 210 sm, 20 sm, küncə yaxın tərəfdə | **təxmini**: standart ölçülər |
 | Çarpayı | 95 × 205 sm (90 × 200 döşək + çərçivə) | standart |
-| Şkaf | 150 × 60 sm | standart |
+| Şkaf | 180 × 60 sm | sizin istəyiniz (C variantında yer yalnız 120 sm-ə çatır) |
 | Makiyaj stolu | 90 × 45 sm | standart |
 
 Təxmini ölçüləri səhifədəki **Ölçülər** bölməsindən dəyişə bilərsiniz. Otaq və bütün yoxlamalar dərhal yenilənir.

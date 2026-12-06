@@ -191,10 +191,10 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 /* ---------- state ---------- */
 const KEY='otaq3d-v1';
-const DEF={W:350,D:300,H:280,winW:150,winZ0:75,sill:100,winTop:250,doorW:80,doorH:210,doorOff:20,hinge:'near',bedW:95,bedL:205,wardW:150,wardD:60,wardDoor:'hinged',vanW:90};
+const DEF={W:350,D:300,H:280,winW:150,winZ0:75,sill:100,winTop:250,doorW:80,doorH:210,doorOff:20,hinge:'near',bedW:95,bedL:205,wardW:180,wardD:60,wardDoor:'hinged',vanW:90};
 const EST=new Set(['H','doorW','doorH','doorOff','hinge']);
 let st={dims:{...DEF},edited:[],variant:'B',pal:0,scheme:'rec',custom:null};
-try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.dims){st={...st,...s,dims:{...DEF,...s.dims}}}}catch(e){}
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.dims){const ed=Array.isArray(s.edited)?s.edited.filter(k=>k in DEF):[];st={...st,...s,edited:ed,dims:{...DEF}};for(const k of ed)if(s.dims[k]!=null)st.dims[k]=s.dims[k]}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
 function dims(){const d={...st.dims};if(!st.edited.includes('winZ0'))d.winZ0=(d.D-d.winW)/2;return d}
 let view='orbit',showZones=false,doorOpen=false;
@@ -261,12 +261,22 @@ function layout(v,s){
     bed('b2',0,0,bw,bl,'s');ns(bw,0);bed('b1',W-bl,0,W,bw,'w');
     vanCorner();
     const wx0=Math.max(VD+75,bw+55),wx1=W-s.doorW,cw=Math.min(ww,wx1-wx0);
-    if(cw<ww)notes.push(['warn',`Bu variantda şkaf ən çox ${Math.round(wx1-wx0)} sm enində ola bilər (siz ${ww} sm yazmısınız) — daha enli olsa, makiyaj stoluna keçid daralır`]);
+    if(cw<ww)notes.push(['warn',`Bu variantda şkaf ən çox ${Math.round(wx1-wx0)} sm enində ola bilər (seçilmiş en ${ww} sm) — daha enli olsa, makiyaj stoluna keçid daralır`]);
     ward(wx1-cw,D-wd,wx1,D,'n');
     const a1=Math.min(dz0-12,bw+95);if(a1-(bw+10)>=40)sh.push({wall:'e',a0:bw+10,a1,y:120},{wall:'e',a0:bw+10,a1,y:155});
     sh.push({wall:'n',a0:W-bl+25,a1:W-25,y:140});
     sc.push({wall:'e',a:bw/2,y:125});
     rug={x0:bw+22,z0:bw+16,x1:W-s.doorW-8,z1:D-wd-14};
+  }else if(v==='E'){
+    bed('b1',0,0,bw,bl,'s');
+    let x1=W;const probe=x=>({x0:x-bw,x1:x,z0:0,z1:bl});while(x1>2*bw+vw&&hitsSwing(probe(x1),s))x1--;
+    if(x1<W)notes.push(['warn',`Qapı (təxmini ölçülərlə) çarpayıya dəyməsin deyə sağdakı çarpayı divardan ${Math.round(W-x1)} sm aralı qoyulub. Qapı küncdən daha uzaqdırsa, “Aşağı küncdən qapıya” ölçüsünü dəyişin — çarpayı divara söykənəcək`]);
+    bed('b2',x1-bw,0,x1,bl,'s');
+    const gc=(bw+x1-bw)/2;van(gc-vw/2,0,gc+vw/2,VD,'s');
+    ward(0,D-wd,ww,D,'n');
+    sh.push({wall:'n',a0:10,a1:bw-10,y:150},{wall:'n',a0:x1-bw+10,a1:x1-10,y:150});
+    sc.push({wall:'n',a:gc-vw/2-9,y:135},{wall:'n',a:gc+vw/2+9,y:135});
+    rug={x0:bw+12,z0:VD+75,x1:x1-bw-12,z1:D-wd-8};
   }else{
     bed('b1',0,0,bw,bl,'s');bed('b2',bw,0,2*bw,bl,'s');ns(2*bw,0);
     ward(W-wd,0,W,ww,'w');vanCorner();
@@ -336,8 +346,9 @@ function analyze(L,s){
   const v=blocks.find(i=>i.type==='vanity');let vz=null;
   if(v){vz=front(v,70);const bl=blocks.filter(i=>i!==v&&ov(i,vz));if(bl.length)C.push(['bad',`Makiyaj stolunun qarşısında oturmağa yer yoxdur: ${bl.map(nm).join(', ')} mane olur`]);
     const[dx,dz]=DV[v.dir],cx=(v.x0+v.x1)/2+dx*((v.x1-v.x0)/2+30)*(dx?1:0),cz=(v.z0+v.z1)/2+dz*((v.z1-v.z0)/2+30)*(dz?1:0);
-    const vx=0-cx,vzz=s.winZ0+s.winW/2-cz,dist=Math.hypot(vx,vzz),cos=(vx*-dx+vzz*-dz)/dist;
-    let r=cos>.8?['ok','Makiyaj stolu pəncərəyə baxır — gün işığı üzə bərabər, kölgəsiz düşür (ən yaxşısı)']:cos>.3?['ok','Makiyaj stolu pəncərənin yanındadır — işıq öndən-yandan düşür']:cos>-.3?['warn','Pəncərə makiyaj stolunun yan tərəfində qalır — üzün bir tərəfi kölgədə ola bilər']:['bad','Pəncərə arxada qalır — güzgüdə üz kölgədə görünəcək'];
+    let sum=0,mx=-2;for(let k=0;k<5;k++){const vx=-cx,vzz=s.winZ0+s.winW*k/4-cz,d=Math.hypot(vx,vzz)||1,c=(vx*-dx+vzz*-dz)/d;sum+=c;mx=Math.max(mx,c)}
+    const cos=sum/5,dist=Math.hypot(cx,s.winZ0+s.winW/2-cz);
+    let r=cos>.8?['ok','Makiyaj stolu pəncərəyə baxır — gün işığı üzə bərabər, kölgəsiz düşür (ən yaxşısı)']:cos>.3?['ok','Makiyaj stolu pəncərənin yanındadır — işıq öndən-yandan düşür']:mx>-.1?['warn','Pəncərə makiyaj stolunun yan tərəfində qalır — üzün bir tərəfi kölgədə ola bilər, güzgünün yanına çıraq lazım olacaq']:['bad','Pəncərə arxada qalır — güzgüdə üz kölgədə görünəcək'];
     if(dist>250){r=[r[0]==='ok'?'warn':r[0],r[1]+'; pəncərədən uzaqdır']}C.push(r);
     const mc=(v.z0+v.z1)/2;if(v.dir==='e'&&v.x0<5&&olen(mc-16,mc+16,wz.z0,wz.z1)>0&&s.sill<124)C.push(['warn','Masa güzgüsü pəncərənin önündədir — pəncərəni açanda güzgünü yana çəkmək lazımdır (qapaqlı güzgülü stol da olar)'])}
   const P=passages(L,s),bns=[],st3=x=>x>=70?'ok':x>=60?'warn':'bad',fmt=x=>x>=150?'150+':x;
@@ -364,8 +375,12 @@ const VARS={
   cons:s=>['Bir çarpayı bütünlüklə pəncərənin altındadır — pəncərəyə çatmaq çətin, qışda soyuq ola bilər',`Şkaf qapının yanındakı divarda durur və ən çox ${Math.round(s.W-s.doorW-Math.max(VD+75,s.bedW+55))} sm enində ola bilər`,'Tumba yalnız bir çarpayıya xidmət edir; ikincisinin başında divar çırağı var']},
  D:{name:'Yan-yana',tag:'İki çarpayı bitişik — istəsəniz bir böyük çarpayıya çevrilir.',
   pros:s=>[`Birləşəndə ${2*s.bedW} sm enində böyük çarpayı olur — qonaq üçün də rahat`,'Şkafın önündə geniş keçid qalır','Mebel bir tərəfdə toplanır, qalan sahə açıq görünür'],
-  cons:s=>['Divar tərəfdə yatan ancaq ayaq tərəfdən düşə bilər, şəxsi sahə yoxdur','Bir çarpayı pəncərənin altına düşür','Tumba yalnız bir tərəfdədir']}
+  cons:s=>['Divar tərəfdə yatan ancaq ayaq tərəfdən düşə bilər, şəxsi sahə yoxdur','Bir çarpayı pəncərənin altına düşür','Tumba yalnız bir tərəfdədir']},
+ E:{name:'Paralel, stol ortada',tag:'L-formadakı qapı tərəfi çarpayı döndərilib: iki çarpayı yuxarı divara söykənir və paraleldir, makiyaj stolu onların arasında, şkaf sol aşağı küncdə.',
+  pros:s=>['Çarpayıların arasında geniş məsafə qalır — hər birinin öz guşəsi var','Makiyaj stolu ortada həm də tumba rolunu oynayır; yanlarındakı divar çıraqları hər iki çarpayıya işıq verir','Simmetrik görünüş: stol mərkəzdə, çarpayılar iki yanda'],
+  cons:s=>[`Şkaf sol çarpayının ayaq tərəfinə çox yaxındır (${Math.max(0,Math.round(s.D-s.wardD-s.bedL))} sm) — qapıları rahat açılmır: ${s.bedL} sm çarpayı + ${s.wardD} sm şkaf + 60 sm qapı yeri = ${s.bedL+s.wardD+60} sm lazımdır, otaq isə ${s.D} sm-dir`,'Pəncərə makiyaj stolunun solunda-arxasında qalır — üzə yandan işıq düşür','Sol çarpayı pəncərənin altındadır']}
 };
+if(!VARS[st.variant])st.variant='B';
 
 /* ---------- three.js setup ---------- */
 const cv=$('#cv'),stage=$('#stage'),labelsEl=$('#labels');
@@ -544,7 +559,8 @@ function buildZones(L,s){const g=doorGeo(s),sgn=s.hinge==='near'?1:-1,pts=[g.hx,
   const w=L.items.find(i=>i.type==='wardrobe'),v=L.items.find(i=>i.type==='vanity');
   if(w)zrect(front(w,s.wardDoor==='sliding'?50:60),ZC.ward);if(v)zrect(front(v,70),ZC.van);zrect(winZone(s),ZC.win,.5)}
 let LB=[];
-function addLabel(text,x,z,cls){const el=document.createElement('div');el.className='lb '+cls;el.textContent=text;labelsEl.appendChild(el);LB.push({el,p:new THREE.Vector3(x,0,z)})}
+function addLabel(text,x,z,cls){const el=document.createElement('div');el.className='lb '+cls;el.textContent=text;labelsEl.appendChild(el);
+  const pr=cls==='dim'?0:/^gap \w/.test(cls)?1:cls==='gap'?3:2;LB.push({el,p:new THREE.Vector3(x,0,z),pr})}
 function buildPlan(L,s,A){const H=s.H+4,lm=new THREE.LineBasicMaterial({color:'#5B5148'});
   const ln=(a,b)=>{const geo=new THREE.BufferGeometry().setFromPoints(a.map((p,i)=>new THREE.Vector3(p,H,b[i])));planG.add(new THREE.LineSegments(geo,lm))};
   const oz=-T-26,ox=s.W+T+26;ln([0,s.W,0,0,s.W,s.W],[oz,oz,oz-6,oz+6,oz-6,oz+6]);ln([ox,ox,ox-6,ox+6,ox-6,ox+6],[0,s.D,0,0,s.D,s.D]);
@@ -562,7 +578,7 @@ function buildLabels(L,s,A){labelsEl.textContent='';LB=[];const nar=stage.client
 let L,A,ALL;
 function clearG(g){for(const c of[...g.children]){g.remove(c);c.traverse(o=>{if(o.geometry)o.geometry.dispose()})}}
 function rebuild(){const s=dims();
-  ALL=Object.fromEntries(['A','B','C','D'].map(v=>[v,analyze(layout(v,s),s)]));L=layout(st.variant,s);A=ALL[st.variant];
+  ALL=Object.fromEntries(Object.keys(VARS).map(v=>[v,analyze(layout(v,s),s)]));L=layout(st.variant,s);A=ALL[st.variant];
   [roomG,furnG,decoG,zoneG,planG].forEach(clearG);if(rugMat){rugMat.map.dispose();rugMat.dispose();rugMat=null}hiddenState={};
   buildRoom(s);
   for(const it of L.items){const[w,d]=lsize(it);let o;
@@ -614,7 +630,9 @@ function frame(){requestAnimationFrame(frame);if(view==='orbit'&&orbit.update())
   setHidden(wallGroups.n,'n',!plan&&p.z<0);setHidden(wallGroups.s,'s',!plan&&p.z>s.D);setHidden(wallGroups.w,'w',!plan&&p.x<0);setHidden(wallGroups.e,'e',!plan&&p.x>s.W);
   ceiling.visible=!plan&&p.y<s.H&&p.x>0&&p.x<s.W&&p.z>0&&p.z<s.D;pendant.visible=!plan;decoG.visible=!plan;planG.visible=plan;zoneG.visible=plan||showZones;
   renderer.render(scene,c);
-  if(plan){const w=stage.clientWidth,h=stage.clientHeight;for(const l of LB){tmp.copy(l.p);tmp.y=s.H+6;tmp.project(planCam);l.el.style.left=((tmp.x+1)/2*w)+'px';l.el.style.top=((1-tmp.y)/2*h)+'px'}}}
+  if(plan){const w=stage.clientWidth,h=stage.clientHeight;for(const l of LB){tmp.copy(l.p);tmp.y=s.H+6;tmp.project(planCam);l.el.style.left=((tmp.x+1)/2*w)+'px';l.el.style.top=((1-tmp.y)/2*h)+'px'}
+    /* hide a label that would cover a more important one (dimensions, then tight passages, then furniture names) */
+    const vis=[];for(const l of[...LB].sort((a,b)=>a.pr-b.pr)){const r=l.el.getBoundingClientRect(),hit=vis.some(q=>r.left<q.right+2&&r.right>q.left-2&&r.top<q.bottom+2&&r.bottom>q.top-2);l.el.style.visibility=hit?'hidden':'';if(!hit)vis.push(r)}}}
 
 /* ---------- panel UI ---------- */
 const ICON={ok:'✓',warn:'!',bad:'✕'};
