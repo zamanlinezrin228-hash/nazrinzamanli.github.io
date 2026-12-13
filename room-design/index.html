@@ -262,10 +262,10 @@ function layout(v,s){
     // vanity on the right wall, right next to the head of the top bed, between the bed and the door
     van(W-VD,bw,W,bw+vw,'w');
     if(dz0-bw<vw+5)notes.push(['bad',`Yuxarı çarpayı ilə qapı arasında makiyaj stolu üçün yer çatmır: ${Math.round(dz0-bw)} sm var, stol ${vw} sm-dir`]);
-    // wardrobe slid along the bottom wall toward the far corner; it stops at the foot of the left bed if the bed leaves no room for its doors
-    const wx0=bl+wd+60<=D?0:bw,wx1=W-s.doorW,cw=Math.min(ww,wx1-wx0);
-    if(cw<ww)notes.push(['warn',`Şkaf burada ən çox ${Math.round(wx1-wx0)} sm enində ola bilər (seçilmiş en ${ww} sm): solda çarpayının ayaq tərəfi, sağda qapının açılma yeri var. Qapının ölçüləri təxminidir — əsl ölçü ilə dəqiqləşəcək`]);
-    ward(wx0,D-wd,wx0+cw,D,'n');
+    // wardrobe in the far (bottom-left) corner, as asked; its left part stands behind the foot of the left bed
+    const wx1=W-s.doorW,cw=Math.min(ww,wx1);
+    if(cw<ww)notes.push(['warn',`Şkaf burada ən çox ${Math.round(wx1)} sm enində ola bilər (seçilmiş en ${ww} sm): sağda qapının açılma yeri var. Qapının ölçüləri təxminidir — əsl ölçü ilə dəqiqləşəcək`]);
+    ward(0,D-wd,cw,D,'n');
     sh.push({wall:'n',a0:10,a1:bw-10,y:145},{wall:'n',a0:W-bl+25,a1:W-25,y:145});
     sc.push({wall:'e',a:bw/2,y:125});
     rug={x0:bw+15,z0:bw+15,x1:W-VD-80,z1:D-wd-15};
@@ -372,10 +372,10 @@ const VARS={
   pros:s=>['Ortada ən geniş keçid qalır — otaq daha böyük görünür','Makiyaj stolu pəncərəyə baxır: gün işığı üzə bərabər, kölgəsiz düşür','Hər çarpayının öz divarı və rəfi var — iki nəfər üçün ən çox şəxsi sahə','Şkafın önü tam boşdur'],
   cons:s=>['Çarpayıların başı pəncərə divarındadır — qalın pərdə və ya roman jalüz lazımdır','Pəncərənin önündə divar güzgüsü olmaz — masaüstü və ya qapaqlı güzgü lazımdır','Ayrıca tumba yoxdur — makiyaj stolu və rəflər onu əvəz edir'],
   why:'Niyə bunu seçərdim: makiyaj stolu üçün ən yaxşı işıq, ən geniş keçid, şkafın önü boş və iki çarpayının hər birinin öz guşəsi var.'},
- C:{name:'L-forma',tag:'Bir çarpayı sol divar boyunca, digəri yuxarı divar boyunca. Makiyaj stolu yuxarı çarpayının başında, çarpayı ilə qapının arasında; şkaf aşağı divarda, otağın dibinə sürüşdürülüb.',
-  pros:s=>['Ortada böyük boş döşəmə qalır — xalça, idman, oyun üçün yer','Makiyaj stolu qapının yanındadır — hazırlaşıb çıxmaq rahatdır','Makiyaj stolu yuxarı çarpayının həm də tumbası olur; sol çarpayının öz tumbası var','Şkafın qapıları ortadakı boş yerə açılır'],
+ C:{name:'L-forma',tag:'Bir çarpayı sol divar boyunca, digəri yuxarı divar boyunca. Makiyaj stolu yuxarı çarpayının başında, çarpayı ilə qapının arasında; şkaf aşağı sol küncdə, otağın dibində.',
+  pros:s=>['Ortada böyük boş döşəmə qalır — xalça, idman, oyun üçün yer','Makiyaj stolu qapının yanındadır — hazırlaşıb çıxmaq rahatdır','Makiyaj stolu yuxarı çarpayının həm də tumbası olur; sol çarpayının öz tumbası var',`Şkaf ${Math.min(s.wardW,s.W-s.doorW)} sm enindədir və tam küncdədir — qapıdan girəndə göz önündə deyil`],
   cons:s=>['Bir çarpayı bütünlüklə pəncərənin altındadır — pəncərəyə çatmaq çətin, qışda soyuq ola bilər',
-    s.bedL+s.wardD+60>s.D?`Sol çarpayının ayaq tərəfində ${s.bedW}×${s.D-s.bedL} sm boş künc qalır: şkafı ora qədər sürüşdürsək, önündə cəmi ${Math.max(0,s.D-s.bedL-s.wardD)} sm qalar və qapıları açılmaz`:'Şkaf küncdədir — yanındakı keçid sol çarpayının ayaq tərəfindən keçir',
+    ...(s.bedL+s.wardD+60>s.D?[`Şkafın sol ${s.bedW} sm-lik hissəsi ilə sol çarpayının ayaq tərəfi arasında cəmi ${Math.max(0,s.D-s.bedL-s.wardD)} sm qalır — o qapıları çarpayının üstündən açmaq lazım gələcək; ora az lazım olan əşyaları (mövsümlük paltar, yorğan) qoyun`]:[]),
     'Makiyaj stolunda oturanda pəncərə arxada qalır — gün işığı üzə düşmür, işıqlı (LED) güzgü və ya güzgünün iki yanında çıraq lazım olacaq']},
  D:{name:'Yan-yana',tag:'İki çarpayı bitişik — istəsəniz bir böyük çarpayıya çevrilir.',
   pros:s=>[`Birləşəndə ${2*s.bedW} sm enində böyük çarpayı olur — qonaq üçün də rahat`,'Şkafın önündə geniş keçid qalır','Mebel bir tərəfdə toplanır, qalan sahə açıq görünür'],
